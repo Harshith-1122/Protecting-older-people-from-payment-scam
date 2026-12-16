@@ -99,7 +99,340 @@
     }
   }
 
+  let useStaticFallback = false;
+
+  function getLocalDb() {
+    const empty = { users: {}, sessionPhone: null };
+    try {
+      const raw = window.localStorage && window.localStorage.getItem("surakshpay_static_db");
+      return raw ? { ...empty, ...JSON.parse(raw) } : empty;
+    } catch (_err) {
+      return empty;
+    }
+  }
+
+  function saveLocalDb(dbObj) {
+    try {
+      if (window.localStorage) {
+        window.localStorage.setItem("surakshpay_static_db", JSON.stringify(dbObj));
+      }
+    } catch (_err) {
+      // Ignore storage quota errors
+    }
+  }
+
+  function makeLocalError(msg, status) {
+    const err = new Error(msg);
+    err.status = status;
+    return err;
+  }
+
+  function recordLocalIncident(user, rawTarget, reason, quarantine = true) {
+    const defanged = defangLink(rawTarget);
+    const nowTime = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    if (quarantine && !user.blockedLinks.some((b) => b.raw === rawTarget)) {
+      user.blockedLinks.unshift({ raw: rawTarget, defanged, reason, time: nowTime });
+    }
+    const ticket = "CYB-2026-" + String(Math.floor(1000 + Math.random() * 9000));
+    const allowFamily = Boolean(user.optInScamAlerts);
+    user.cyberReports.unshift({
+      ticket,
+      target: defanged,
+      reason,
+      familyNotified: allowFamily
+        ? `${user.profile.familyName} (${user.profile.familyPhone})`
+        : "Kept private (no family consent)",
+      cyberDesk: `${user.profile.cyberDept} (${user.profile.cyberContact})`,
+      time: nowTime
+    });
+    const dispatchedAlerts = {
+      ticket,
+      family: {
+        name: user.profile.familyName,
+        to: user.profile.familyPhone,
+        message: allowFamily
+          ? `URGENT FRAUD ALERT for ${user.profile.elderName} (${user.profile.bankName} ****${user.profile.accLast4}): Blocked "${defanged}". Reason: ${reason}. Cyber Ticket: ${ticket}.`
+          : "",
+        status: allowFamily ? "SENT_DIRECTLY" : "SKIPPED_NO_CONSENT"
+      },
+      cyber: {
+        dept: user.profile.cyberDept,
+        to: user.profile.cyberContact,
+        ticket,
+        message: `CYBER FRAUD REPORT ${ticket}: Victim ${user.profile.elderName}, Suspect Target: ${defanged}. Reason: ${reason}.`,
+        status: "SENT_DIRECTLY"
+      }
+    };
+    return { ticket, defanged, dispatchedAlerts };
+  }
+
+  function buildLocalBundle(user) {
+    return {
+      profile: { ...user.profile },
+      balance: user.balance,
+      dailyCap: user.dailyCap,
+      optInScamAlerts: user.optInScamAlerts,
+      shareWeeklyReport: user.shareWeeklyReport,
+      weeklySafeCount: user.weeklySafeCount,
+      weeklyBlockedCount: user.weeklyBlockedCount,
+      trustedPayees: user.trustedPayees.slice(),
+      blockedLinks: user.blockedLinks.slice(0, 30),
+      cyberReports: user.cyberReports.slice(0, 30),
+      transactions: user.transactions.slice(0, 30)
+    };
+  }
+
+  async function localApiFetch(url, options = {}) {
+    const method = (options.method || "GET").toUpperCase();
+    const body = options.body ? JSON.parse(options.body) : {};
+    const db = getLocalDb();
+    const pathOnly = url.split("?")[0];
+
+    if (pathOnly === "/api/public/inspect") {
+      const qs = new URLSearchParams(url.split("?")[1] || "");
+      const text = (qs.get("text") || "").trim();
+      const lower = text.toLowerCase();
+      const hits = window.SCAM_KEYWORDS.filter((kw) => lower.includes(kw)).map((k) => k.toUpperCase());
+      const links = extractLinks(text);
+      return {
+        isScam: Boolean(hits.length || links.length),
+        hits: hits.slice(0, 4),
+        defangedLink: links[0] ? defangLink(links[0]) : null
+      };
+    }
+
+    if (pathOnly === "/api/auth/register" && method === "POST") {
+      const phone = (body.elderPhone || "").trim();
+      const password = (body.password || "").trim();
+      const elderName = (body.elderName || "").trim();
+      if (!phone || !password || !elderName) throw makeLocalError("Name, mobile number, and PIN are required.", 400);
+      if (password.length < 4) throw makeLocalError("PIN/Password must be at least 4 characters.", 400);
+      if (db.users[phone]) throw makeLocalError("Account already exists. Please login.", 409);
+
+      const famName = (body.familyName || "Aarav").trim();
+      const famRel = (body.familyRelation || "Grandson").trim();
+      db.users[phone] = {
+        password,
+        profile: {
+          elderName,
+          elderPhone: phone,
+          lang: body.lang || "en",
+          bankName: body.bankName || "State Bank of India",
+          accLast4: (body.accLast4 || "4821").slice(0, 4),
+          upiId: body.upiId || "user@sbi",
+          familyWord: body.familyWord || "Mango Tree",
+          familyName: famName,
+          familyRelation: famRel,
+          familyPhone: body.familyPhone || "+91 98765 43210",
+          cyberDept: body.cyberDept || "National Cyber Crime Cell (1930)",
+          cyberContact: body.cyberContact || "1930 / cybercell@sbi.co.in"
+        },
+        balance: 24500,
+        dailyCap: 2000,
+        optInScamAlerts: body.optInScamAlerts !== false,
+        shareWeeklyReport: false,
+        weeklySafeCount: 6,
+        weeklyBlockedCount: 1,
+        trustedPayees: [
+          { id: 1, name: "Ramesh (Milkman)", upi: "ramesh.dairy@upi", defaultAmount: 350, icon: "🥛" },
+          { id: 2, name: "Apollo Pharmacy", upi: "apollomed@upi", defaultAmount: 620, icon: "💊" },
+          { id: 3, name: `${famName} (${famRel})`, upi: "family.home@upi", defaultAmount: 1000, icon: "👦" }
+        ],
+        blockedLinks: [],
+        cyberReports: [],
+        transactions: []
+      };
+      saveLocalDb(db);
+      return { ok: true, message: "Account created successfully", phone };
+    }
+
+    if (pathOnly === "/api/auth/login" && method === "POST") {
+      const phone = (body.phone || "").trim();
+      const password = (body.password || "").trim();
+      const user = db.users[phone];
+      if (!user || user.password !== password) throw makeLocalError("Invalid mobile number or PIN/password.", 401);
+      db.sessionPhone = phone;
+      saveLocalDb(db);
+      return buildLocalBundle(user);
+    }
+
+    if (pathOnly === "/api/auth/logout" && method === "POST") {
+      db.sessionPhone = null;
+      saveLocalDb(db);
+      return { ok: true };
+    }
+
+    const currentUser = db.sessionPhone ? db.users[db.sessionPhone] : null;
+    if (!currentUser) throw makeLocalError("Authentication required", 401);
+
+    if (pathOnly === "/api/auth/me" || pathOnly === "/api/transactions") {
+      return buildLocalBundle(currentUser);
+    }
+
+    if (pathOnly === "/api/profile" && method === "PUT") {
+      Object.keys(body).forEach((k) => {
+        if (k in currentUser.profile) currentUser.profile[k] = body[k];
+      });
+      if ("dailyCap" in body) currentUser.dailyCap = Number(body.dailyCap);
+      if ("optInScamAlerts" in body) currentUser.optInScamAlerts = Boolean(body.optInScamAlerts);
+      if ("shareWeeklyReport" in body) currentUser.shareWeeklyReport = Boolean(body.shareWeeklyReport);
+      saveLocalDb(db);
+      return buildLocalBundle(currentUser);
+    }
+
+    if (pathOnly === "/api/trusted" && method === "POST") {
+      const name = (body.name || "").trim();
+      if (!name) throw makeLocalError("Name is required", 400);
+      currentUser.trustedPayees.push({
+        id: Date.now(),
+        name,
+        upi: name.toLowerCase().replace(/\s+/g, ".") + "@upi",
+        defaultAmount: 500,
+        icon: "⭐"
+      });
+      saveLocalDb(db);
+      return buildLocalBundle(currentUser);
+    }
+
+    if (pathOnly.startsWith("/api/trusted/") && method === "DELETE") {
+      const idNum = Number(pathOnly.split("/").pop());
+      currentUser.trustedPayees = currentUser.trustedPayees.filter((p) => Number(p.id) !== idNum);
+      saveLocalDb(db);
+      return buildLocalBundle(currentUser);
+    }
+
+    if (pathOnly === "/api/payments" && method === "POST") {
+      const amount = Number(body.amount || 0);
+      if (body.status === "completed") {
+        if (!body.upiPin || body.upiPin !== currentUser.password) {
+          throw makeLocalError("Invalid Secret UPI PIN. Payment not authorized.", 401);
+        }
+        if (amount > currentUser.balance) throw makeLocalError("Insufficient bank balance.", 400);
+        currentUser.balance -= amount;
+        currentUser.weeklySafeCount += 1;
+        if (body.addAfter && !currentUser.trustedPayees.some((x) => x.name.toLowerCase() === body.recipient.toLowerCase())) {
+          currentUser.trustedPayees.push({ id: Date.now(), name: body.recipient, upi: body.upi, defaultAmount: amount, icon: "⭐" });
+        }
+      } else {
+        currentUser.weeklyBlockedCount += 1;
+      }
+
+      const timeStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      currentUser.transactions.unshift({
+        id: Date.now(),
+        recipient: body.recipient,
+        upi: body.upi,
+        amount,
+        note: body.note || "",
+        status: body.status,
+        riskLevel: body.riskLevel || "safe",
+        reasonsText: (body.reasons || []).join("; "),
+        time: timeStr
+      });
+
+      let ticket = null;
+      let dispatchedAlerts = null;
+      if (body.status === "blocked") {
+        const inc = recordLocalIncident(
+          currentUser,
+          body.upi || body.recipient,
+          (body.reasons || []).join("; ") || "Blocked risky payment"
+        );
+        ticket = inc.ticket;
+        dispatchedAlerts = inc.dispatchedAlerts;
+      }
+      saveLocalDb(db);
+      const bundle = buildLocalBundle(currentUser);
+      bundle.ticket = ticket;
+      bundle.dispatchedAlerts = dispatchedAlerts;
+      return bundle;
+    }
+
+    if (pathOnly === "/api/messages/check" && method === "POST") {
+      const text = (body.text || "").trim();
+      const lower = text.toLowerCase();
+      const hits = window.SCAM_KEYWORDS.filter((kw) => lower.includes(kw)).map((k) => k.toUpperCase());
+      const links = extractLinks(text);
+      const isScam = Boolean(hits.length || links.length);
+      let inc = { ticket: null, defanged: null, dispatchedAlerts: null };
+      if (isScam) {
+        const reasonStr = hits.length ? hits.slice(0, 4).join(", ") : "SUSPICIOUS LINK";
+        inc = recordLocalIncident(currentUser, links[0] || text.slice(0, 60), reasonStr, Boolean(links.length));
+        currentUser.weeklyBlockedCount += 1;
+        currentUser.transactions.unshift({
+          id: Date.now(),
+          recipient: "Scam SMS / Link",
+          upi: inc.defanged || text.slice(0, 40),
+          amount: 0,
+          note: text.slice(0, 100),
+          status: "blocked",
+          riskLevel: "high",
+          reasonsText: reasonStr,
+          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+        });
+        saveLocalDb(db);
+      }
+      return {
+        isScam,
+        hits: hits.slice(0, 4),
+        links,
+        defangedLink: inc.defanged,
+        ticket: inc.ticket,
+        dispatchedAlerts: inc.dispatchedAlerts,
+        bundle: buildLocalBundle(currentUser)
+      };
+    }
+
+    if (pathOnly === "/api/scan" && method === "POST") {
+      const qrText = (body.qrText || "").trim();
+      const lower = qrText.toLowerCase();
+      const hits = window.SCAM_KEYWORDS.filter((kw) => lower.includes(kw));
+      const isScam = Boolean(hits.length || lower.includes("http://") || lower.includes("https://"));
+      let inc = { ticket: null, defanged: null, dispatchedAlerts: null };
+      if (isScam) {
+        const reasonStr = `Fake QR (${hits.slice(0, 4).join(", ") || "scam link"})`;
+        inc = recordLocalIncident(currentUser, qrText, reasonStr, true);
+        currentUser.weeklyBlockedCount += 1;
+        currentUser.transactions.unshift({
+          id: Date.now(),
+          recipient: "Fake QR Scan",
+          upi: inc.defanged || qrText.slice(0, 40),
+          amount: 5000,
+          note: "QR Scanner Block",
+          status: "blocked",
+          riskLevel: "high",
+          reasonsText: reasonStr,
+          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+        });
+        saveLocalDb(db);
+      }
+      return {
+        isScam,
+        hits: hits.slice(0, 4),
+        defangedLink: inc.defanged,
+        ticket: inc.ticket,
+        dispatchedAlerts: inc.dispatchedAlerts,
+        bundle: buildLocalBundle(currentUser)
+      };
+    }
+
+    if (pathOnly === "/api/cyber-reports" && method === "POST") {
+      const inc = recordLocalIncident(currentUser, body.target || "Suspicious sender", body.reason || "Manual report", true);
+      saveLocalDb(db);
+      const bundle = buildLocalBundle(currentUser);
+      bundle.ticket = inc.ticket;
+      bundle.defangedTarget = inc.defanged;
+      bundle.dispatchedAlerts = inc.dispatchedAlerts;
+      return bundle;
+    }
+
+    throw makeLocalError("Endpoint unavailable in static mode", 404);
+  }
+
   async function apiFetch(url, options = {}) {
+    if (useStaticFallback) {
+      return localApiFetch(url, options);
+    }
     const res = await fetch(url, {
       credentials: "include",
       headers: { "Content-Type": "application/json", ...(options.headers || {}) },
@@ -1925,7 +2258,23 @@
     return true;
   }
 
+  async function detectBackendMode() {
+    if (window.location.protocol === "file:" || window.location.hostname.endsWith("github.io")) {
+      useStaticFallback = true;
+      return;
+    }
+    try {
+      const res = await fetch("/api/health", { credentials: "include" });
+      if (res.status === 404 || res.status === 405 || res.status === 501) {
+        useStaticFallback = true;
+      }
+    } catch (_err) {
+      useStaticFallback = true;
+    }
+  }
+
   async function bootstrapApp() {
+    await detectBackendMode();
     captureIncomingRedirectParams();
     bindAutoNarration();
     bindEvents();
