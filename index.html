@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SurakshaPay — Safe UPI App for Older Adults</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="workshop-shell">
+    <!-- Mobile App Frame -->
+    <main class="phone-frame" aria-label="SurakshaPay App">
+      <!-- App Top Header -->
+      <header class="app-header">
+        <div class="brand-row">
+          <div class="brand-logo-wrap">
+            <span class="brand-shield" aria-hidden="true">🛡️</span>
+            <div>
+              <h1 class="brand-name" data-i18n="appName">SurakshaPay</h1>
+              <p class="brand-tagline" data-i18n="tagline">Calm, safe payments built for you</p>
+            </div>
+          </div>
+          <div class="header-pills">
+            <button type="button" id="logoutBtn" class="logout-mini-pill hidden" data-i18n="logoutBtn">Logout</button>
+            <button type="button" id="toggleDemoDrawerBtn" class="demo-mini-pill" aria-expanded="false">
+              <span>⚙️</span>
+              <span data-i18n="demoToolsBtn">Demo Tools</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Collapsible Presenter Demo Drawer -->
+        <div id="demoDrawer" class="demo-drawer hidden" aria-label="Workshop Demo Controls">
+          <div class="demo-lang-row" id="langSwitcher" role="group" aria-label="Language switcher"></div>
+          <div class="demo-actions-row">
+            <button type="button" id="demoCallToggleBtn" class="demo-toggle-btn" aria-pressed="false">
+              <span class="pulse-dot"></span>
+              <span data-i18n="demoCallToggle">Simulate Active Call (#2)</span>
+              <strong id="demoCallStateText">OFF</strong>
+            </button>
+            <button type="button" id="demoQuickScamBtn" class="demo-action-btn">
+              <span>⚠️</span>
+              <span data-i18n="quickStrangerBtn">Test Suspicious Payee (Demo)</span>
+            </button>
+          </div>
+          <button type="button" id="demoCollectScamBtn" class="demo-action-btn" style="width: 100%;">
+            <span>🚨</span>
+            <span data-i18n="collectScamBtn">Test Collect Request ₹49,999</span>
+          </button>
+        </div>
+
+        <button type="button" id="helpMeBtn" class="help-me-btn">
+          <span aria-hidden="true">🔊</span>
+          <span id="helpMeLabel" data-i18n="helpMeBtn">Help Me (Read Screen)</span>
+        </button>
+      </header>
+
+      <!-- #2 Call-in-Progress Warning Banner -->
+      <section id="callWarningBanner" class="call-banner hidden" role="alert" aria-live="assertive">
+        <div class="call-banner-icon" aria-hidden="true">📞</div>
+        <div class="call-banner-content">
+          <h2 data-i18n="callBannerTitle">You are on a phone call!</h2>
+          <p data-i18n="callBannerMsg">Banks never ask you to pay to receive money. Hang up and call your bank directly.</p>
+          <button type="button" id="endCallBannerBtn" class="call-banner-btn" data-i18n="callBannerBtn">
+            I Hung Up (End Call Sim)
+          </button>
+        </div>
+      </section>
+
+      <!-- Voice Assistant Live Caption Bar -->
+      <div id="voiceCaptionBar" class="voice-caption hidden" aria-live="polite">
+        <span class="voice-wave" aria-hidden="true">🗣️</span>
+        <p id="voiceCaptionText"></p>
+      </div>
+
+      <!-- Asha: In-App Employee Speaker & Voice Guide -->
+      <section class="asha-bar" aria-label="Asha Safety Employee">
+        <div class="asha-top">
+          <div class="asha-avatar" aria-hidden="true">👩‍💼</div>
+          <div class="asha-info">
+            <div class="asha-name-row">
+              <strong data-i18n="ashaName">Asha • Your Safety Employee</strong>
+              <button type="button" id="ashaMicBtn" class="asha-mic-btn">
+                <span aria-hidden="true">🎙️</span>
+                <span data-i18n="ashaSpeakBtn">Talk to Asha (Mic)</span>
+              </button>
+            </div>
+            <p id="ashaSpeechBubble" class="asha-bubble" data-i18n="ashaWelcome">
+              Namaste! I am Asha, your safety officer. Tap 'Talk to Asha' to speak, or tap a quick task.
+            </p>
+          </div>
+        </div>
+        <div id="ashaQuickRow" class="asha-quick-row hidden">
+          <button type="button" class="asha-chip" data-asha-cmd="pay" data-i18n="ashaCmdPay">Pay</button>
+          <button type="button" class="asha-chip" data-asha-cmd="scan" data-i18n="navScan">Scan</button>
+          <button type="button" class="asha-chip" data-asha-cmd="checker" data-i18n="ashaCmdCheck">Check Msg</button>
+          <button type="button" class="asha-chip" data-asha-cmd="history" data-i18n="navHistory">History</button>
+        </div>
+      </section>
+
+      <!-- Screen Container -->
+      <div class="screen-container">
+        <!-- FRONT PAGE: LOGIN OR CREATE ACCOUNT & LINK BANK -->
+        <section id="screen-setup" class="screen active" aria-labelledby="setupHeading">
+          <div id="authModeTabs" class="auth-tabs">
+            <button type="button" id="tabLoginBtn" class="auth-tab" data-i18n="authTabLogin">Login</button>
+            <button type="button" id="tabRegisterBtn" class="auth-tab active" data-i18n="authTabRegister">Create Account</button>
+          </div>
+
+          <div id="authSuccessBox" class="checker-result safe hidden" role="status"></div>
+          <div id="authErrorBox" class="checker-result scam hidden" role="alert"></div>
+
+          <!-- LOGIN FORM -->
+          <form id="loginForm" class="panel hidden">
+            <h2 class="screen-title" data-i18n="loginTitle">Welcome Back — Login</h2>
+            <p class="screen-intro" data-i18n="loginSubtitle">Enter your mobile number and PIN/password to open your protected account.</p>
+
+            <label class="field-label" for="loginPhone" data-i18n="elderPhoneLabel">Mobile Number</label>
+            <input id="loginPhone" type="tel" class="big-input" value="+91 98450 11223" required />
+
+            <label class="field-label" for="loginPassword" data-i18n="passwordLabel">Secret PIN / Password (min 4 chars)</label>
+            <div class="pin-row">
+              <input id="loginPassword" type="password" minlength="4" class="big-input" value="1234" required />
+              <button type="button" id="toggleLoginPwBtn" class="pin-toggle-btn" data-i18n="showPinBtn">Show</button>
+            </div>
+
+            <button type="submit" class="primary-btn" data-i18n="loginBtn">Login Safely</button>
+          </form>
+
+          <!-- REGISTER / ACCOUNT SETUP FORM -->
+          <div id="registerWrapper">
+            <h2 id="setupHeading" class="screen-title" data-i18n="setupTitle">Create Safety Account</h2>
+            <p class="screen-intro" data-i18n="setupSubtitle">Set up once for calm, protected payments. No extra clutter on screen.</p>
+
+            <form id="accountSetupForm">
+              <div class="panel">
+                <h3 class="panel-title" data-i18n="setupElderSection">1. Older Adult Profile</h3>
+                <label class="field-label" for="setupElderName" data-i18n="elderNameLabel">Full Name</label>
+                <input id="setupElderName" type="text" class="big-input" value="Lakshmi Amma" required />
+
+                <label class="field-label" for="setupElderPhone" data-i18n="elderPhoneLabel">Mobile Number</label>
+                <input id="setupElderPhone" type="tel" class="big-input" value="+91 98450 11223" required />
+
+                <div id="setupPasswordGroup">
+                  <label class="field-label" for="setupPassword" data-i18n="passwordLabel">Secret PIN / Password (min 4 chars)</label>
+                  <div class="pin-row">
+                    <input id="setupPassword" type="password" minlength="4" class="big-input" value="1234" required />
+                    <button type="button" id="toggleSetupPwBtn" class="pin-toggle-btn" data-i18n="showPinBtn">Show</button>
+                  </div>
+                </div>
+
+                <label class="field-label" for="setupLangSelect" data-i18n="setupLangLabel">Preferred Voice Language</label>
+                <select id="setupLangSelect" class="big-input"></select>
+              </div>
+
+              <div class="panel">
+                <h3 class="panel-title" data-i18n="setupBankSection">2. Link Bank / UPI Account</h3>
+                <label class="field-label" for="setupBankName" data-i18n="bankNameLabel">Bank Name</label>
+                <input id="setupBankName" type="text" class="big-input" value="State Bank of India" required />
+
+                <div class="two-col">
+                  <div>
+                    <label class="field-label" for="setupAccLast4" data-i18n="accountLast4Label">Account Last 4 Digits</label>
+                    <input id="setupAccLast4" type="text" maxlength="4" class="big-input" value="4821" required />
+                  </div>
+                  <div>
+                    <label class="field-label" for="setupUpiId" data-i18n="upiIdLabel">Linked UPI ID</label>
+                    <input id="setupUpiId" type="text" class="big-input" value="lakshmi@sbi" required />
+                  </div>
+                </div>
+
+                <label class="field-label" for="setupFamilyWord" data-i18n="familyWordSettingTitle">Secret Family Word (Voice-Cloning Shield)</label>
+                <input id="setupFamilyWord" type="text" class="big-input" value="Mango Tree" required />
+              </div>
+
+              <div class="panel">
+                <h3 class="panel-title" data-i18n="setupFamilySection">3. Family Member (Auto-Alert on Fraud)</h3>
+                <label class="field-label" for="setupFamilyName" data-i18n="familyNameLabel">Family Member Name</label>
+                <input id="setupFamilyName" type="text" class="big-input" value="Aarav" required />
+
+                <div class="two-col">
+                  <div>
+                    <label class="field-label" for="setupFamilyRelation" data-i18n="familyRelationLabel">Relationship</label>
+                    <input id="setupFamilyRelation" type="text" class="big-input" value="Grandson" required />
+                  </div>
+                  <div>
+                    <label class="field-label" for="setupFamilyPhone" data-i18n="familyPhoneLabel">Family Mobile / WhatsApp</label>
+                    <input id="setupFamilyPhone" type="tel" class="big-input" value="+91 98765 43210" required />
+                  </div>
+                </div>
+
+                <label class="optin-row">
+                  <input type="checkbox" id="setupFamilyConsentCheck" checked />
+                  <span data-i18n="setupFamilyConsentLabel">Allow fraud alerts to family (they NEVER see regular payments)</span>
+                </label>
+              </div>
+
+              <div class="panel">
+                <h3 class="panel-title" data-i18n="setupCyberSection">4. Cybersecurity Dept (Fast Fraud Redirect)</h3>
+                <label class="field-label" for="setupCyberDept" data-i18n="cyberDeptLabel">Cybersecurity Desk / Portal</label>
+                <input id="setupCyberDept" type="text" class="big-input" value="National Cyber Crime Cell (1930)" required />
+
+                <label class="field-label" for="setupCyberContact" data-i18n="cyberContactLabel">Cyber Helpline / Email</label>
+                <input id="setupCyberContact" type="text" class="big-input" value="1930 / cybercell@sbi.co.in" required />
+              </div>
+
+              <button type="submit" class="primary-btn" data-i18n="createAccountBtn">Create Account &amp; Link Bank</button>
+            </form>
+          </div>
+        </section>
+
+        <!-- HOME SCREEN (Modern GPay/PhonePe/Paytm Inspired Dashboard) -->
+        <section id="screen-home" class="screen" aria-labelledby="homeGreeting">
+          <div class="upi-hero-card">
+            <div class="upi-hero-top">
+              <div>
+                <h2 id="homeGreeting" class="greeting">Namaste, Lakshmi Amma</h2>
+                <p class="balance-label" id="linkedAccountBadge">Linked: State Bank of India •••• 4821</p>
+              </div>
+              <div class="upi-balance-wrap">
+                <div class="balance-value" id="balanceDisplay">₹•••••</div>
+                <button type="button" id="toggleBalanceBtn" class="balance-eye-btn" data-i18n="checkBalanceBtn">Show Balance</button>
+              </div>
+            </div>
+            <span class="shield-status-pill">🛡️ <span data-i18n="protectionActivePill">Shield Active • Family &amp; 1930 Connected</span></span>
+          </div>
+
+          <!-- Quick 4-Tile UPI Action Grid (PhonePe / GPay style) -->
+          <div class="upi-quick-grid">
+            <button type="button" class="upi-tile tile-scan" data-nav="scan">
+              <span class="upi-tile-icon" aria-hidden="true">📷</span>
+              <span data-i18n="btnBigScan">Scan QR Code</span>
+            </button>
+            <button type="button" class="upi-tile tile-pay" data-nav="pay">
+              <span class="upi-tile-icon" aria-hidden="true">💸</span>
+              <span data-i18n="btnBigPay">Pay Someone</span>
+            </button>
+            <button type="button" class="upi-tile tile-sms" data-nav="checker">
+              <span class="upi-tile-icon" aria-hidden="true">📩</span>
+              <span data-i18n="btnBigCheck">Check a Message</span>
+            </button>
+            <button type="button" class="upi-tile tile-history" data-nav="history">
+              <span class="upi-tile-icon" aria-hidden="true">📜</span>
+              <span data-i18n="navHistory">History</span>
+            </button>
+          </div>
+
+          <!-- GPay-style Circular People Row -->
+          <div class="panel upi-people-panel">
+            <h3 class="panel-title" data-i18n="peopleSectionTitle">People (1-Tap Pay)</h3>
+            <div id="homePeopleRow" class="people-avatar-row"></div>
+          </div>
+
+          <!-- Practice & Family Helper Cards -->
+          <div class="big-action-grid">
+            <button type="button" class="big-card card-practice" data-nav="practice">
+              <span class="big-icon" aria-hidden="true">🛡️</span>
+              <span class="big-text">
+                <strong data-i18n="btnBigPractice">Scam Practice</strong>
+                <small data-i18n="btnBigPracticeSub">Learn safely without real money</small>
+              </span>
+            </button>
+
+            <button type="button" id="callFamilyBtn" class="big-card card-help">
+              <span class="big-icon" aria-hidden="true">👨‍👩‍👦</span>
+              <span class="big-text">
+                <strong data-i18n="btnBigHelp">Call Family Helper</strong>
+                <small id="homeFamilySub">Aarav (Grandson) • +91 98765 43210</small>
+              </span>
+            </button>
+          </div>
+
+          <!-- #8 Weekly Safety Report Card -->
+          <div class="weekly-card">
+            <div class="weekly-header">
+              <h3 data-i18n="weeklyTitle">Your Weekly Safety Report</h3>
+              <button type="button" id="weeklyVoiceBtn" class="mini-voice-btn">
+                🔊 <span data-i18n="weeklyVoiceBtn">Listen to Report</span>
+              </button>
+            </div>
+            <p id="weeklySummaryText" class="weekly-text"></p>
+            <label class="optin-row">
+              <input type="checkbox" id="weeklyShareToggle" />
+              <span data-i18n="weeklyShareLabel">Share weekly report with Aarav (only with your permission)</span>
+            </label>
+          </div>
+        </section>
+
+        <!-- PAY SCREEN (Contact Search + On-Screen Keyboard + Trusted List + New Payee) -->
+        <section id="screen-pay" class="screen" aria-labelledby="payHeading">
+          <h2 id="payHeading" class="screen-title" data-i18n="payTitle">Send Money Safely</h2>
+
+          <!-- Search Person Name + On-Screen Keyboard -->
+          <div class="panel">
+            <div class="search-bar-row">
+              <input id="contactSearchInput" type="search" class="big-input" />
+              <button type="button" id="toggleKeyboardBtn" class="kb-toggle-btn" data-i18n="keyboardToggleBtn">A-Z Keyboard</button>
+            </div>
+
+            <div id="onScreenKeyboard" class="onscreen-kb hidden" role="group" aria-label="Search Keyboard">
+              <div class="kb-row">
+                <button type="button" class="kb-key" data-key="Q">Q</button>
+                <button type="button" class="kb-key" data-key="W">W</button>
+                <button type="button" class="kb-key" data-key="E">E</button>
+                <button type="button" class="kb-key" data-key="R">R</button>
+                <button type="button" class="kb-key" data-key="T">T</button>
+                <button type="button" class="kb-key" data-key="Y">Y</button>
+                <button type="button" class="kb-key" data-key="U">U</button>
+                <button type="button" class="kb-key" data-key="I">I</button>
+                <button type="button" class="kb-key" data-key="O">O</button>
+                <button type="button" class="kb-key" data-key="P">P</button>
+              </div>
+              <div class="kb-row">
+                <button type="button" class="kb-key" data-key="A">A</button>
+                <button type="button" class="kb-key" data-key="S">S</button>
+                <button type="button" class="kb-key" data-key="D">D</button>
+                <button type="button" class="kb-key" data-key="F">F</button>
+                <button type="button" class="kb-key" data-key="G">G</button>
+                <button type="button" class="kb-key" data-key="H">H</button>
+                <button type="button" class="kb-key" data-key="J">J</button>
+                <button type="button" class="kb-key" data-key="K">K</button>
+                <button type="button" class="kb-key" data-key="L">L</button>
+              </div>
+              <div class="kb-row">
+                <button type="button" class="kb-key" data-key="Z">Z</button>
+                <button type="button" class="kb-key" data-key="X">X</button>
+                <button type="button" class="kb-key" data-key="C">C</button>
+                <button type="button" class="kb-key" data-key="V">V</button>
+                <button type="button" class="kb-key" data-key="B">B</button>
+                <button type="button" class="kb-key" data-key="N">N</button>
+                <button type="button" class="kb-key" data-key="M">M</button>
+                <button type="button" class="kb-key kb-wide" data-key="BACK">⌫</button>
+              </div>
+              <div class="kb-row">
+                <button type="button" class="kb-key kb-space" data-key="SPACE">SPACE</button>
+                <button type="button" class="kb-key kb-wide" data-key="CLEAR" data-i18n="upiPinClearBtn">Clear</button>
+              </div>
+            </div>
+
+            <h3 class="panel-title" style="margin-top: 12px;" data-i18n="trustedSectionTitle">Trusted People (1-Tap, No Warnings)</h3>
+            <div id="trustedPayeesGrid" class="trusted-grid"></div>
+          </div>
+
+          <form id="customPayForm" class="panel">
+            <h3 class="panel-title" data-i18n="payOtherTitle">Pay Someone New</h3>
+
+            <label class="field-label" for="recipientInput" data-i18n="recipientLabel">Receiver Name or UPI ID</label>
+            <input id="recipientInput" type="text" class="big-input" required />
+
+            <label class="field-label" for="amountInput" data-i18n="amountLabel">Amount (₹)</label>
+            <input id="amountInput" type="number" min="1" max="100000" class="big-input" value="500" required />
+
+            <label class="field-label" for="noteInput" data-i18n="noteLabel">Reason / Note (optional)</label>
+            <input id="noteInput" type="text" class="big-input" />
+
+            <label class="optin-row">
+              <input type="checkbox" id="addTrustedCheck" />
+              <span data-i18n="addTrustedToggle">Mark as Trusted Payee after payment</span>
+            </label>
+
+            <button type="submit" class="primary-btn" data-i18n="payNowBtn">Check &amp; Pay Safely</button>
+          </form>
+        </section>
+
+        <!-- QR SCANNER SCREEN -->
+        <section id="screen-scan" class="screen" aria-labelledby="scanHeading">
+          <h2 id="scanHeading" class="screen-title" data-i18n="scanTitle">Safe QR Scanner</h2>
+          <p class="screen-intro" data-i18n="scanIntro">Scan any shop QR code. If a scammer sends a fake 'receive money' QR, I will block it.</p>
+
+          <div class="panel">
+            <div class="scanner-box">
+              <video id="qrVideo" class="qr-video hidden" autoplay playsinline muted></video>
+              <canvas id="qrCanvas" class="hidden"></canvas>
+              <div class="scanner-overlay" id="scannerPlaceholder">
+                <span class="scanner-icon" aria-hidden="true">📷</span>
+                <p id="scannerStatusText" data-i18n="scanCameraActive">Camera active — point at a QR code</p>
+              </div>
+            </div>
+
+            <div class="sample-btn-row">
+              <button type="button" id="startCameraBtn" class="primary-btn compact-btn" data-i18n="startCameraBtn">Open Camera Scanner</button>
+              <button type="button" id="stopCameraBtn" class="secondary-btn compact-btn hidden" data-i18n="stopCameraBtn">Stop Camera</button>
+              <label for="qrFileInput" class="secondary-btn compact-btn upload-qr-label" data-i18n="uploadQrBtn">Upload / Scan QR Photo</label>
+              <input id="qrFileInput" type="file" accept="image/*" class="hidden" />
+            </div>
+
+            <div class="sample-btn-row" style="margin-top: 10px;">
+              <button type="button" id="scanSafeQrBtn" class="chip-btn safe-chip" data-i18n="scanSampleSafeBtn">Test Safe Shop QR</button>
+              <button type="button" id="scanScamQrBtn" class="chip-btn danger-chip" data-i18n="scanSampleScamBtn">Test Fake Refund QR</button>
+            </div>
+
+            <input id="qrManualInput" type="text" class="big-input" style="margin-top: 10px;" />
+            <button type="button" id="verifyQrBtn" class="primary-btn" data-i18n="scanCheckBtn">Verify QR Safely</button>
+
+            <div id="scanResultBox" class="checker-result hidden" aria-live="polite">
+              <h3 id="scanResultTitle"></h3>
+              <p id="scanResultDesc"></p>
+              <div id="scanRedirectBox" class="redirect-alert-box hidden"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- HISTORY & BALANCE SCREEN -->
+        <section id="screen-history" class="screen" aria-labelledby="historyHeading">
+          <h2 id="historyHeading" class="screen-title" data-i18n="historyTitle">Balance &amp; Payment History</h2>
+
+          <div class="upi-hero-card" style="margin-bottom: 14px;">
+            <div class="upi-hero-top">
+              <div>
+                <p class="balance-label" data-i18n="balanceLabel">Bank Balance (Demo)</p>
+                <div class="balance-value" id="historyBalanceDisplay">₹•••••</div>
+              </div>
+              <div class="upi-balance-wrap">
+                <span class="shield-status-pill" id="historyBankPill">State Bank of India</span>
+                <button type="button" id="historyToggleBalanceBtn" class="balance-eye-btn" data-i18n="checkBalanceBtn">Show Balance</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div id="historyList" class="history-list"></div>
+          </div>
+        </section>
+
+        <!-- SCAM SIMULATOR SCREEN (#1) -->
+        <section id="screen-practice" class="screen" aria-labelledby="practiceHeading">
+          <div class="sim-top">
+            <h2 id="practiceHeading" class="screen-title" data-i18n="simTitle">Scam Simulator (Safe Practice)</h2>
+            <p class="screen-intro" data-i18n="simIntro">Practice spotting fake calls and messages. No real money is used.</p>
+            <div class="sim-score-bar">
+              <div>
+                <span data-i18n="simScoreLabel">Confidence Score</span>:
+                <strong id="simScoreValue">0</strong>
+              </div>
+              <span id="simProgressBadge" class="sim-badge">0 / 3</span>
+            </div>
+          </div>
+
+          <div id="simScenariosList" class="sim-list"></div>
+          <button type="button" id="simResetBtn" class="secondary-btn" data-i18n="simResetBtn">Practice Again</button>
+        </section>
+
+        <!-- AUTOMATIC SMS / LINK SHIELD SCREEN -->
+        <section id="screen-checker" class="screen" aria-labelledby="checkerHeading">
+          <h2 id="checkerHeading" class="screen-title" data-i18n="smsInboxTitle">Incoming SMS &amp; Links (Tap Any Message)</h2>
+          <p class="screen-intro" data-i18n="smsInboxIntro">Just tap any message or link — fraud links are blocked automatically and sent to your family &amp; 1930 Cyber Cell.</p>
+
+          <div id="checkerResultBox" class="checker-result hidden" aria-live="polite">
+            <h3 id="checkerResultTitle"></h3>
+            <p id="checkerResultReason"></p>
+            <div id="blockedLinkBox" class="blocked-link-box hidden">
+              <span class="blocked-badge" data-i18n="blockedLinkBadge">LINK BLOCKED — SAFE</span>
+              <code id="blockedLinkCode" class="blocked-link-code"></code>
+            </div>
+            <div id="checkerRedirectBox" class="redirect-alert-box hidden"></div>
+            <button type="button" id="checkerPaySafeBtn" class="safe-outline-btn hidden"></button>
+            <div id="checkerActionRow" class="checker-actions hidden">
+              <button type="button" id="manualBlockLinkBtn" class="danger-btn" data-i18n="blockLinkManualBtn">Block Link &amp; Quarantine</button>
+              <button type="button" id="checkerReportCyberBtn" class="cyber-btn" data-i18n="reportCyberBtn">Send to Cybersecurity Dept</button>
+            </div>
+          </div>
+
+          <!-- Automatic SMS Inbox (Zero Manual Copy-Paste) -->
+          <div id="smsInboxList" class="sms-inbox-list"></div>
+
+          <details class="panel manual-paste-details">
+            <summary class="panel-title" style="cursor: pointer;" data-i18n="manualPasteToggle">Or paste another message manually</summary>
+            <div class="sample-btn-row" style="margin-top: 10px;">
+              <button type="button" id="loadScamSampleBtn" class="chip-btn danger-chip" data-i18n="checkerSampleScam">Try Scam Sample</button>
+              <button type="button" id="loadSafeSampleBtn" class="chip-btn safe-chip" data-i18n="checkerSampleSafe">Try Safe Sample</button>
+            </div>
+            <textarea id="messageInput" rows="3" class="big-textarea"></textarea>
+            <button type="button" id="checkMessageBtn" class="primary-btn" data-i18n="checkerBtn">Check Message</button>
+          </details>
+        </section>
+
+        <!-- SAFETY CONTROLS SCREEN -->
+        <section id="screen-safety" class="screen" aria-labelledby="safetyHeading">
+          <h2 id="safetyHeading" class="screen-title" data-i18n="safetyTitle">My Safety Controls</h2>
+
+          <div class="panel">
+            <button type="button" id="editAccountBtn" class="secondary-btn" data-i18n="editAccountBtn">
+              Edit Account / Family / Cyber Details
+            </button>
+            <button type="button" id="safetyLogoutBtn" class="danger-btn" data-i18n="logoutBtn">
+              Logout
+            </button>
+          </div>
+
+          <div class="panel">
+            <h3 class="panel-title" data-i18n="familyWordSettingTitle">Secret Family Word (Voice-Cloning Shield)</h3>
+            <p class="helper-text" data-i18n="familyWordHelp">Only you and your close family know this word. Ask for it during any 'emergency' money request.</p>
+            <div class="inline-form">
+              <input id="familyWordInput" type="text" class="big-input" />
+              <button type="button" id="saveFamilyWordBtn" class="primary-btn compact-btn" data-i18n="saveBtn">Save</button>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h3 class="panel-title" data-i18n="capSettingTitle">Daily Limit for New Payees (You Control This)</h3>
+            <p class="helper-text" data-i18n="capSettingHelp">Only you set this limit — your independence stays intact.</p>
+            <p class="cap-readout" id="capReadout"></p>
+            <input id="capRangeInput" type="range" min="500" max="10000" step="500" class="big-range" />
+          </div>
+
+          <div class="panel">
+            <h3 class="panel-title" data-i18n="trustedListTitle">Manage Trusted People</h3>
+            <div id="manageTrustedList" class="manage-list"></div>
+            <div class="inline-form">
+              <input id="newTrustedNameInput" type="text" class="big-input" />
+              <button type="button" id="addTrustedBtn" class="primary-btn compact-btn" data-i18n="trustedAddBtn">Add</button>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h3 class="panel-title" data-i18n="optInAlertTitle">Opt-In Family Alerts</h3>
+            <label class="optin-row">
+              <input type="checkbox" id="optInAlertToggle" checked />
+              <span data-i18n="optInAlertLabel">Notify Aarav only if a high-risk scam is blocked</span>
+            </label>
+          </div>
+
+          <div id="cyberLogPanel" class="panel">
+            <h3 class="panel-title" data-i18n="blockedLinksTitle">Blocked Links &amp; Cyber Reports</h3>
+            <div id="cyberLogList" class="manage-list"></div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Bottom Navigation (5 Modern UPI Tabs) -->
+      <nav id="bottomNav" class="bottom-nav hidden" aria-label="Main navigation">
+        <button type="button" class="nav-btn active" data-nav="home">
+          <span aria-hidden="true">🏠</span>
+          <span data-i18n="navHome">Home</span>
+        </button>
+        <button type="button" class="nav-btn" data-nav="pay">
+          <span aria-hidden="true">💸</span>
+          <span data-i18n="navPay">Pay</span>
+        </button>
+        <button type="button" class="nav-btn" data-nav="scan">
+          <span aria-hidden="true">📷</span>
+          <span data-i18n="navScan">Scan</span>
+        </button>
+        <button type="button" class="nav-btn" data-nav="history">
+          <span aria-hidden="true">📜</span>
+          <span data-i18n="navHistory">History</span>
+        </button>
+        <button type="button" class="nav-btn" data-nav="safety">
+          <span aria-hidden="true">⚙️</span>
+          <span data-i18n="navSafety">Safety</span>
+        </button>
+      </nav>
+    </main>
+  </div>
+
+  <!-- Payment Safety Verification Modal -->
+  <div id="safetyModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card">
+      <div class="modal-badge" data-i18n="checkEngineLabel">Rule-Based Safety Check</div>
+      <div id="modalStatusIcon" class="modal-icon" aria-hidden="true">🛡️</div>
+      <h2 id="modalTitle" class="modal-title"></h2>
+      <p id="modalDesc" class="modal-desc"></p>
+
+      <ul id="modalReasonsList" class="reasons-list hidden"></ul>
+      <div id="calmPauseBanner" class="calm-pause-banner hidden"></div>
+
+      <div id="familyWordChallenge" class="family-word-box hidden">
+        <h3 data-i18n="familyWordPromptTitle">Voice-Cloning Safeguard</h3>
+        <p data-i18n="familyWordPromptDesc"></p>
+        <div class="secret-word-pill">
+          <span data-i18n="familyWordRevealLabel">Your Secret Word:</span>
+          <strong id="secretWordDisplay">Mango Tree</strong>
+        </div>
+        <div class="family-word-actions">
+          <button type="button" id="wordKnownBtn" class="safe-outline-btn" data-i18n="familyWordKnownBtn">They said the right word</button>
+          <button type="button" id="wordFailedBtn" class="danger-btn" data-i18n="familyWordFailedBtn">They didn't know it — Cancel!</button>
+        </div>
+      </div>
+
+      <div id="modalRedirectBox" class="redirect-alert-box hidden"></div>
+
+      <div id="modalMainActions" class="modal-actions">
+        <button type="button" id="modalConfirmBtn" class="primary-btn"></button>
+        <button type="button" id="modalCancelBtn" class="secondary-btn" data-i18n="cancelPayBtn">Cancel &amp; Stay Safe</button>
+      </div>
+
+      <div id="modalDoneActions" class="modal-actions hidden">
+        <button type="button" id="modalReportCyberBtn" class="cyber-btn hidden" data-i18n="reportCyberBtn">Send to Cybersecurity Dept</button>
+        <button type="button" id="modalBackHomeBtn" class="primary-btn" data-i18n="backHomeBtn">Back to Home</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Secret UPI PIN Authorization Modal (GPay/PhonePe Style Keypad) -->
+  <div id="upiPinModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="upiPinTitle">
+    <div class="modal-card">
+      <div class="modal-badge">UPI PIN Verification</div>
+      <div id="upiPinTrustedBadge" class="trusted-pin-badge hidden" data-i18n="trustedPinBadge">✓ Trusted Payee — Safe to Pay</div>
+      <div class="modal-icon" aria-hidden="true">🔐</div>
+      <h2 id="upiPinTitle" class="modal-title" data-i18n="upiPinTitle">Enter Secret UPI PIN</h2>
+      <p id="upiPinSubtitle" class="modal-desc"></p>
+
+      <div id="upiPinDots" class="upi-pin-dots" aria-label="PIN progress">
+        <span class="pin-dot"></span>
+        <span class="pin-dot"></span>
+        <span class="pin-dot"></span>
+        <span class="pin-dot"></span>
+      </div>
+      <input id="upiPinInput" type="password" inputmode="numeric" maxlength="12" class="big-input pin-direct-input" placeholder="••••" />
+      <p id="upiPinError" class="pin-error-text hidden"></p>
+
+      <div class="upi-keypad" role="group" aria-label="UPI PIN Keypad">
+        <button type="button" class="pin-key" data-pin="1">1</button>
+        <button type="button" class="pin-key" data-pin="2">2</button>
+        <button type="button" class="pin-key" data-pin="3">3</button>
+        <button type="button" class="pin-key" data-pin="4">4</button>
+        <button type="button" class="pin-key" data-pin="5">5</button>
+        <button type="button" class="pin-key" data-pin="6">6</button>
+        <button type="button" class="pin-key" data-pin="7">7</button>
+        <button type="button" class="pin-key" data-pin="8">8</button>
+        <button type="button" class="pin-key" data-pin="9">9</button>
+        <button type="button" class="pin-key pin-fn" data-pin="CLEAR" data-i18n="upiPinClearBtn">Clear</button>
+        <button type="button" class="pin-key" data-pin="0">0</button>
+        <button type="button" class="pin-key pin-fn" data-pin="BACK">⌫</button>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" id="submitUpiPinBtn" class="primary-btn" data-i18n="upiPinConfirmBtn">Verify PIN &amp; Pay</button>
+        <button type="button" id="cancelUpiPinBtn" class="secondary-btn" data-i18n="cancelPayBtn">Cancel &amp; Stay Safe</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Manual Cybersecurity Dept Incident Report Modal -->
+  <div id="cyberReportModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="cyberModalTitle">
+    <div class="modal-card">
+      <div class="modal-badge">1930 / Cyber Cell</div>
+      <div class="modal-icon" aria-hidden="true">🚓</div>
+      <h2 id="cyberModalTitle" class="modal-title" data-i18n="cyberReportModalTitle">Review &amp; Send to Cybersecurity Dept</h2>
+      <p class="modal-desc" data-i18n="cyberReportModalDesc">Check this incident report and tap Send to report it to the Cybersecurity Department (Demo / 1930 Cyber Cell).</p>
+
+      <div class="cyber-preview-box">
+        <div>
+          <strong data-i18n="cyberTargetLabel">Suspicious Link / ID:</strong>
+          <p id="cyberReportTargetText"></p>
+        </div>
+        <div>
+          <strong data-i18n="cyberReasonLabel">Detected Reason:</strong>
+          <p id="cyberReportReasonText"></p>
+        </div>
+      </div>
+
+      <div id="cyberReportResult" class="checker-result safe hidden">
+        <h3 id="cyberSentHeading"></h3>
+        <p id="cyberSentBody"></p>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" id="confirmCyberSendBtn" class="cyber-btn" data-i18n="cyberReportSendConfirmBtn">Send Report Now</button>
+        <button type="button" id="closeCyberModalBtn" class="secondary-btn" data-i18n="backHomeBtn">Back to Home</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="jsqr.js"></script>
+  <script src="translations.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

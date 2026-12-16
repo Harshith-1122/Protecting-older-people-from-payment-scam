@@ -1,0 +1,76 @@
+CREATE DATABASE IF NOT EXISTS surakshpay
+  CHARACTER SET utf8mb4
+  COLLATE utf8mb4_unicode_ci;
+
+USE surakshpay;
+
+CREATE TABLE IF NOT EXISTS users (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  elder_name VARCHAR(120) NOT NULL,
+  phone VARCHAR(30) NOT NULL UNIQUE,
+  password_hash VARCHAR(255) NOT NULL,
+  lang VARCHAR(10) NOT NULL DEFAULT 'en',
+  bank_name VARCHAR(120) NOT NULL,
+  acc_last4 VARCHAR(4) NOT NULL,
+  upi_id VARCHAR(120) NOT NULL,
+  balance INT NOT NULL DEFAULT 24500,
+  daily_cap INT NOT NULL DEFAULT 2000,
+  family_word VARCHAR(100) NOT NULL DEFAULT 'Mango Tree',
+  family_name VARCHAR(120) NOT NULL,
+  family_relation VARCHAR(60) NOT NULL,
+  family_phone VARCHAR(30) NOT NULL,
+  cyber_dept VARCHAR(160) NOT NULL DEFAULT 'National Cyber Crime Cell (1930)',
+  cyber_contact VARCHAR(160) NOT NULL DEFAULT '1930 / cybercell@sbi.co.in',
+  opt_in_alerts TINYINT(1) NOT NULL DEFAULT 1,
+  share_weekly TINYINT(1) NOT NULL DEFAULT 0,
+  weekly_safe_count INT NOT NULL DEFAULT 6,
+  weekly_blocked_count INT NOT NULL DEFAULT 1,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS trusted_payees (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  name VARCHAR(120) NOT NULL,
+  upi VARCHAR(120) NOT NULL,
+  default_amount INT NOT NULL DEFAULT 500,
+  icon VARCHAR(16) NOT NULL DEFAULT '⭐',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS transactions (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  recipient VARCHAR(160) NOT NULL,
+  upi VARCHAR(160) NOT NULL,
+  amount INT NOT NULL,
+  note VARCHAR(255) DEFAULT '',
+  status ENUM('completed', 'blocked') NOT NULL,
+  risk_level VARCHAR(20) NOT NULL,
+  reasons_text TEXT,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS blocked_links (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  raw_target TEXT NOT NULL,
+  defanged_target TEXT NOT NULL,
+  reason VARCHAR(255) NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS cyber_reports (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  ticket_id VARCHAR(40) NOT NULL,
+  target TEXT NOT NULL,
+  reason VARCHAR(255) NOT NULL,
+  family_notified VARCHAR(180) NOT NULL,
+  cyber_desk VARCHAR(180) NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
